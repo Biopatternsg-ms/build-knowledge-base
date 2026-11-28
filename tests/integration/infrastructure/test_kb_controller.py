@@ -33,7 +33,26 @@ class TestKbController(unittest.TestCase):
         from fastapi.testclient import TestClient
 
         from main import app
+        from src.application.services.knowledge_base import (
+            AlignmentReportService,
+            EntityNormalizationService,
+            EventExtractionService,
+            SynonymAggregationService,
+        )
+        from src.application.use_cases.impl import GenerateKbUseCaseImpl
+        from src.domain.ports.sentence_tokenizer_port import SentenceTokenizerPort
+        from src.infrastructure.container import get_generate_kb_use_case
 
+        class _StubTokenizer(SentenceTokenizerPort):
+            def tokenize(self, text: str) -> list[str]:
+                return [s.strip() for s in text.split(".") if s.strip()]
+
+        app.dependency_overrides[get_generate_kb_use_case] = lambda: GenerateKbUseCaseImpl(
+            entity_normalization_service=EntityNormalizationService(),
+            event_extraction_service=EventExtractionService(_StubTokenizer()),
+            synonym_aggregation_service=SynonymAggregationService(),
+            alignment_report_service=AlignmentReportService(),
+        )
         client = TestClient(app)
         payload = {
             "pipelineId": "pipe-int-1",
@@ -44,28 +63,27 @@ class TestKbController(unittest.TestCase):
                 {
                     "accession": "acc1",
                     "biotype": "gene",
-                    "id": "7157",
+                    "identifier": "7157",
                     "locations": [{"offset": 0, "length": 4}],
                     "name": "TP53",
-                    "normalized_id": "7157",
+                    "normalizedId": "7157",
                     "text": "TP53",
                     "type": "Gene",
                 },
                 {
                     "accession": "acc2",
                     "biotype": "gene",
-                    "id": "1026",
+                    "identifier": "1026",
                     "locations": [{"offset": 15, "length": 3}],
                     "name": "P21",
-                    "normalized_id": "1026",
+                    "normalizedId": "1026",
                     "text": "P21",
                     "type": "Gene",
                 },
             ],
             "events": [
                 {
-                    "id": "ev1",
-                    "type": "positive_correlation",
+                    "relationType": "positive_correlation",
                     "role1": "acc1",
                     "role2": "acc2",
                 }
@@ -73,14 +91,17 @@ class TestKbController(unittest.TestCase):
         }
 
         # Act
-        response = client.post("/generate-kb", json=payload)
-        body = response.json()
+        try:
+            response = client.post("/generate-kb", json=payload)
+            body = response.json()
+        finally:
+            app.dependency_overrides.clear()
 
         # Assert
         self.assertEqual(response.status_code, 200)
         self.assertEqual(body["pipelineId"], "pipe-int-1")
         self.assertEqual(body["pmid"], "12345")
-        self.assertIn("events", body)
+        self.assertEqual(len(body["events"]), 2)
         self.assertIn("synonyms", body)
         self.assertIn("aligned", body)
         self.assertIn("biotypes", body)

@@ -43,5 +43,5 @@ class TestHealthController(unittest.TestCase):
         # Assert
         self.assertEqual(response.status_code, 200)
         self.assertEqual(body["status"], "active")
-        self.assertIn("service", body)
+        self.assertEqual(body["message"], "hello")
         self.assertIn("version", body)
