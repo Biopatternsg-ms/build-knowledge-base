@@ -1,8 +1,8 @@
-# Arquitectura del Sistema KB — Build Knowledge Base
+# Arquitectura del Sistema — Build Knowledge Base
 
 ## Visión General
 
-El sistema construye bases de conocimiento en formato Prolog a partir de resultados de PubTator (anotaciones biomédicas de artículos PubMed). Los archivos generados se almacenan de forma persistente en **MinIO** (object storage S3-compatible), organizados por `pipelineId`. El usuario puede descargarlos, editarlos y re-cargarlos desde la UI.
+`build-knowledge-base` es un microservicio **stateless** basado en **Arquitectura Hexagonal (Ports & Adapters)** y **DDD**. Transforma anotaciones biomédicas en formato **PubTator** en una Base de Conocimiento estructurada en JSON (`events`, `synonyms`, `aligned`, `biotypes`) para que el servicio consumidor (`pubmed-integration`) la consolide y persista en **MongoDB**.
 
 ---
 
@@ -10,124 +10,103 @@ El sistema construye bases de conocimiento en formato Prolog a partir de resulta
 
 ```mermaid
 graph TB
-    subgraph UI["🖥️ UI (biopatternsg-ui)"]
-        USER["Usuario"]
-    end
-
     subgraph PI["pubmed-integration (Java / Quarkus)"]
-        UC["GenerateKbForPipeline\nUseCase"]
+        UC_PI["GenerateKbForPipelineUseCase"]
         MONGO_CLIENT["MongoDB Client"]
     end
 
-    subgraph BKB["build-knowledge-base (Python / FastAPI)"]
+    subgraph BKB["build-knowledge-base (Python / FastAPI — Stateless)"]
         direction TB
-        subgraph API_LAYER["Infrastructure — API"]
-            ROUTES["routes.py\n/generate-kb\n/pipeline/{id}/kb/{file}"]
+        subgraph DELIVERY["Infrastructure — Delivery & Config"]
+            CTRL["REST Controllers\nhealth_controller.py (GET /hello)\nkb_controller.py (POST /generate-kb)"]
+            INTERCEPT["Interceptors\nexception_handlers.py\n(Correlation ID + Domain->HTTP)"]
+            CONTAINER["Composition Root\ncontainer.py + settings.py"]
         end
-        subgraph APP_LAYER["Application — Use Cases"]
-            GEN_UC["GenerateKbUseCase"]
-            DL_UC["DownloadKbUseCase"]
-            UL_UC["UploadKbUseCase"]
+
+        subgraph APP["Application Layer"]
+            UC_GEN["GenerateKbUseCaseImpl"]
+            UC_HELLO["GetHelloUseCaseImpl"]
+            SVC_NORM["EntityNormalizationService"]
+            SVC_EVT["EventExtractionService"]
+            SVC_SYN["SynonymAggregationService"]
+            SVC_ALN["AlignmentReportService"]
         end
-        subgraph INFRA_LAYER["Infrastructure — Adapters"]
-            KB_GEN["PubTatorKbAdapter\n(generator)"]
-            STORAGE["KbStorageAdapter\n(MinIO)"]
-            MINIO_CLI["MinioClient\n(singleton)"]
+
+        subgraph DOMAIN["Domain Layer (Zero Framework Deps)"]
+            MODELS["Models\nPubTatorDocument, KnowledgeBaseResult,\nBiotype, HelloMessage"]
+            PORTS["Ports (ABC)\nSentenceTokenizerPort,\nHelloRepositoryPort"]
+            EX["Exceptions\nDomainError, InvalidDocumentError,\nTokenizationError"]
         end
-        subgraph MODEL_LAYER["Model — Domain"]
-            PT_DOC["PubTatorDocument\n+ pipelineId"]
-            PT_OBJ["PubTatorObject"]
-            PT_EVT["PubTatorEvent"]
+
+        subgraph ADAPTERS["Infrastructure — Driven Adapters"]
+            NLTK_ADP["NltkSentenceTokenizerAdapter"]
+            HELLO_REPO["MockHelloRepository"]
         end
     end
 
-    subgraph STORAGE_LAYER["Infraestructura de Almacenamiento"]
-        MONGODB[("MongoDB\npubmed_results\npubtator_results")]
-        MINIO[("MinIO\nbucket: biopatternsg-kb\npipelines/{pipelineId}/\n  kbase.pl\n  synonyms.pl\n  aligned.pl\n  biotypes/biotypes.pl")]
-    end
+    MONGODB[("MongoDB\npubmed_results / pubtator_results / kb")]
 
-    USER -->|"Descarga kbase.pl"| UI
-    USER -->|"Re-carga kbase.pl editado"| UI
-    UI -->|"GET /pipeline/{id}/kb/kbase.pl"| ROUTES
-    UI -->|"PUT /pipeline/{id}/kb/kbase.pl"| ROUTES
+    UC_PI -->|"POST /generate-kb\n{pipelineId, pmid, ...}"| CTRL
+    MONGO_CLIENT <-->|"Lee PubTator / Persiste KB"| MONGODB
 
-    UC -->|"POST /generate-kb\n{pipelineId, pmid, ...}"| ROUTES
-    MONGO_CLIENT -->|"Lee pubmed_results\npubtator_results"| MONGODB
+    CTRL --> UC_GEN
+    CTRL --> UC_HELLO
+    CONTAINER -.->|"Inyecta dependencias"| CTRL
 
-    ROUTES --> GEN_UC
-    ROUTES --> DL_UC
-    ROUTES --> UL_UC
+    UC_GEN --> SVC_NORM
+    UC_GEN --> SVC_EVT
+    UC_GEN --> SVC_SYN
+    UC_GEN --> SVC_ALN
+    SVC_EVT --> PORTS
+    UC_HELLO --> PORTS
 
-    GEN_UC --> KB_GEN
-    GEN_UC --> STORAGE
-    DL_UC --> STORAGE
-    UL_UC --> STORAGE
-
-    STORAGE --> MINIO_CLI
-    MINIO_CLI -->|"upload / download"| MINIO
+    NLTK_ADP -.->|"Implementa"| PORTS
+    HELLO_REPO -.->|"Implementa"| PORTS
 ```
 
 ---
 
 ## Capas de la Aplicación
 
-### Model (Dominio)
-Define las entidades y estructuras de datos sin dependencias externas.
+Las dependencias apuntan estrictamente hacia adentro: `Infrastructure → Application → Domain`.
 
-| Archivo | Responsabilidad |
+### Domain (`src/domain/`)
+Entidades inmutables, contratos abstractos (`ABC`) y excepciones de negocio sin dependencias externas.
+
+| Módulo | Responsabilidad |
 |---|---|
-| `pubtator.py` | `PubTatorDocument`, `PubTatorObject`, `PubTatorEvent`, `Location` |
-| `hello.py` | `HelloMessage` (entidad de demo) |
-| `hello_repository.py` | Interfaz `HelloRepositoryInterface` |
+| `models/pubtator.py` | `PubTatorDocument`, `PubTatorObject`, `PubTatorEvent`, `Location` |
+| `models/knowledge_base.py` | `KnowledgeBaseResult`, `KnowledgeBaseMetrics`, `AlignmentResult`, `KbEvent`, `KbRelation`, `Biotype` |
+| `models/hello.py` | `HelloMessage` |
+| `ports/sentence_tokenizer_port.py` | Puerto abstracto `SentenceTokenizerPort` |
+| `ports/hello_repository_port.py` | Puerto abstracto `HelloRepositoryPort` |
+| `exceptions/domain_exceptions.py` | `DomainError`, `InvalidDocumentError`, `TokenizationError` |
 
-### Application (Casos de Uso)
-Orquesta la lógica de negocio. No conoce FastAPI ni MinIO directamente.
+### Application (`src/application/`)
+Orquestadores delgados (`use_cases/`) y servicios especializados por contexto acotado (`services/knowledge_base/`).
 
-| Archivo | Responsabilidad |
+| Módulo | Responsabilidad |
 |---|---|
-| `generate_kb_use_case.py` | Genera KB para un documento, acumula en MinIO si hay `pipelineId` |
-| `download_kb_use_case.py` | Descarga un archivo KB desde MinIO |
-| `upload_kb_use_case.py` | Re-carga un archivo KB editado al MinIO |
-| `get_hello_message.py` | Demo: retorna mensaje de saludo |
+| `use_cases/impl/generate_kb_use_case_impl.py` | Orquesta validación y los 4 servicios de generación KB |
+| `use_cases/impl/get_hello_use_case_impl.py` | Consulta estado del servicio vía `HelloRepositoryPort` |
+| `services/knowledge_base/entity_normalization_service.py` | Normalización de nombres, escape `'`, menciones y mapeo de `Biotype` |
+| `services/knowledge_base/event_extraction_service.py` | Selección de oraciones, fallback, deduplicación y expansión simétrica |
+| `services/knowledge_base/synonym_aggregation_service.py` | Sinónimos sin duplicados para entidades participantes en eventos |
+| `services/knowledge_base/alignment_report_service.py` | Estructura `AlignmentResult` |
 
-### Infrastructure (Adaptadores)
-Implementaciones concretas de tecnologías externas.
+### Infrastructure (`src/infrastructure/`)
+Entrega REST, contenedor único de dependencias, configuración tipada y adaptadores de salida.
 
-| Archivo | Responsabilidad |
+| Módulo | Responsabilidad |
 |---|---|
-| `api/routes.py` | Endpoints FastAPI |
-| `generator/pubtator_kb_adapter.py` | Genera archivos `.pl` a partir de documentos PubTator |
-| `storage/minio_client.py` | Cliente MinIO singleton (configurado por env vars) |
-| `storage/kb_storage_adapter.py` | Abstracción sobre MinIO: upload, download, exists |
-| `repositories/mock_hello_repository.py` | Repositorio mock de demo |
-
----
-
-## Estructura de Archivos en MinIO
-
-```
-bucket: biopatternsg-kb
-└── pipelines/
-    └── {pipelineId}/
-        ├── kbase.pl              ← Base de conocimiento en Prolog
-        ├── synonyms.pl           ← Sinónimos de entidades
-        ├── aligned.pl            ← Objetos alineados con IDs PubTator
-        └── biotypes/
-            └── biotypes.pl       ← Identidades biológicas (protein, gene, etc.)
-```
-
----
-
-## Variables de Entorno
-
-Todas las configuraciones sensibles se inyectan como variables de entorno desde Jenkins. No hay credenciales hardcodeadas en el repositorio.
-
-| Variable | Descripción | Ejemplo |
-|---|---|---|
-| `MINIO_ENDPOINT` | Host y puerto del servidor MinIO | `minio:9000` |
-| `MINIO_ACCESS_KEY` | Usuario / Access Key de MinIO | `(desde Jenkins)` |
-| `MINIO_SECRET_KEY` | Contraseña / Secret Key de MinIO | `(desde Jenkins)` |
-| `MINIO_BUCKET` | Nombre del bucket | `biopatternsg-kb` |
+| `container.py` | Composition Root único (`Settings → Adapters → Services → Use Cases`) |
+| `config/settings.py` | Configuración tipada (`BaseSettings`) |
+| `config/interceptors/exception_handlers.py` | Mapeo `DomainError → HTTP` (`400`/`422`/`500`) y `x-correlation-id` |
+| `delivery/rest/controllers/health_controller.py` | `GET /hello` |
+| `delivery/rest/controllers/kb_controller.py` | `POST /generate-kb` (con sanitización de logs CWE-117) |
+| `delivery/rest/dtos/` | DTOs Pydantic (`PubTatorDocumentRequest`, `GenerateKbResponseDto`, `AlignedCollectionDto`, `HelloResponseDto`) |
+| `adapters/nlp/nltk_sentence_tokenizer_adapter.py` | Adaptador NLTK de segmentación de oraciones |
+| `repositories/mock_hello_repository.py` | Implementación en memoria de `HelloRepositoryPort` |
 
 ---
 
@@ -135,10 +114,9 @@ Todas las configuraciones sensibles se inyectan como variables de entorno desde 
 
 | Componente | Tecnología |
 |---|---|
-| API | FastAPI (Python 3.11) |
-| Server | Uvicorn |
-| Object Storage | MinIO (S3-compatible) |
-| SDK MinIO | `minio>=7.2.0` (Python) |
-| NLP | NLTK (tokenización de oraciones) |
-| CI/CD | Jenkins |
-| Containerización | Docker |
+| API & Validación | FastAPI + Pydantic (Python 3.11) |
+| Configuración | `pydantic-settings` |
+| Servidor ASGI | Uvicorn (puerto interno `8000`, host `8007`) |
+| NLP | NLTK (`punkt`, `punkt_tab`) |
+| Pruebas | `pytest` + `httpx` |
+| CI/CD & Contenedor | Jenkins (`Build → Test → Deploy`) + Docker |

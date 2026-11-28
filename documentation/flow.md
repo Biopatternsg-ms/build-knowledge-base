@@ -1,195 +1,97 @@
 # Flujo del Sistema KB — Build Knowledge Base
 
-## Flujos Principales
+## Flujo Principal: Generación Stateless de Base de Conocimiento
 
-El sistema tiene tres flujos bien diferenciados:
-
-1. **Generación acumulativa** — `pubmed-integration` dispara la construcción del KB
-2. **Descarga** — el usuario obtiene el archivo `.pl` generado
-3. **Re-carga** — el usuario sube su versión editada del archivo
-
----
-
-## Flujo 1: Generación Acumulativa del KB
-
-Disparado por el microservicio `pubmed-integration` una vez por cada `pubmedId` del pipeline.
+El servicio opera de forma **100% stateless**: recibe un documento PubTator por HTTP (`POST /generate-kb`), procesa entidades, eventos, sinónimos y alineaciones en memoria, y devuelve el resultado JSON estructurado a `pubmed-integration` para su consolidación y almacenamiento en **MongoDB**.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant PI as pubmed-integration
-    participant BKB as build-knowledge-base
-    participant GEN as PubTatorKbAdapter
-    participant STORE as KbStorageAdapter
-    participant MINIO as MinIO
+    participant CTRL as kb_controller (POST /generate-kb)
+    participant UC as GenerateKbUseCaseImpl
+    participant NORM as EntityNormalizationService
+    participant EVT as EventExtractionService
+    participant SYN as SynonymAggregationService
+    participant ALN as AlignmentReportService
+    participant MONGO as MongoDB
 
-    PI->>PI: Obtiene lista de pubmedIds\npara el pipelineId desde MongoDB
-    loop Por cada pubmedId
-        PI->>PI: Obtiene pubtator_result\ndesde MongoDB
-        PI->>BKB: POST /generate-kb\n{ pipelineId, pmid, title,\n  text, objects, events }
-
-        BKB->>GEN: generate_kb_to_bytes(document)
-        GEN-->>BKB: { kbase, synonyms,\n  aligned, biotypes } en bytes
-
-        BKB->>STORE: download(pipelineId, "kbase.pl")
-        STORE->>MINIO: GET pipelines/{id}/kbase.pl
-        MINIO-->>STORE: bytes existentes (o null si es el primero)
-        STORE-->>BKB: bytes acumulados | None
-
-        alt Es el primer documento del pipeline
-            BKB->>STORE: upload(pipelineId, "kbase.pl", nuevo_bytes)
-            BKB->>STORE: upload(pipelineId, "synonyms.pl", nuevo_bytes)
-            BKB->>STORE: upload(pipelineId, "aligned.pl", nuevo_bytes)
-            BKB->>STORE: upload(pipelineId, "biotypes/biotypes.pl", nuevo_bytes)
-        else Ya hay acumulado para este pipelineId
-            BKB->>BKB: Mergea acumulado + nuevo\n(entidades, eventos, sinónimos)
-            BKB->>STORE: upload(pipelineId, "kbase.pl", merged_bytes)
-            BKB->>STORE: upload(pipelineId, "synonyms.pl", merged_bytes)
-            BKB->>STORE: upload(pipelineId, "biotypes/biotypes.pl", merged_bytes)
-        end
-
-        STORE->>MINIO: PUT pipelines/{id}/{filename}
-        MINIO-->>STORE: OK
-        BKB-->>PI: { status: "success",\n  pipelineId: "abc123",\n  files: [...] }
-    end
-
-    PI->>PI: Pipeline completado ✓
-```
-
-### Estado en MinIO al finalizar
-
-Después de procesar N documentos, MinIO contiene los archivos **acumulados** con todas las entidades y eventos de los N artículos PubMed del pipeline:
-
-```
-pipelines/abc123/
-  ├── kbase.pl           ← eventos de todos los N docs
-  ├── synonyms.pl        ← sinónimos de todos los N docs
-  ├── aligned.pl         ← alineaciones
-  └── biotypes/
-      └── biotypes.pl    ← identidades de todos los N docs
-```
-
----
-
-## Flujo 2: Descarga del Archivo KB
-
-El usuario, desde la UI, solicita descargar el `kbase.pl` de su pipeline.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant USER as Usuario (UI)
-    participant BKB as build-knowledge-base
-    participant STORE as KbStorageAdapter
-    participant MINIO as MinIO
-
-    USER->>BKB: GET /pipeline/{pipelineId}/kb/kbase.pl
-
-    BKB->>STORE: download(pipelineId, "kbase.pl")
-    STORE->>MINIO: GET pipelines/{pipelineId}/kbase.pl
-    MINIO-->>STORE: bytes del archivo
-
-    alt Archivo encontrado
-        STORE-->>BKB: bytes
-        BKB-->>USER: StreamingResponse\nContent-Type: text/plain\nContent-Disposition: attachment;\n filename="kbase.pl"
-    else Archivo no encontrado (pipeline no procesado)
-        STORE-->>BKB: None
-        BKB-->>USER: HTTP 404\n{ detail: "KB not found for pipeline abc123" }
-    end
-```
-
-### Archivos disponibles para descarga
-
-| URL | Archivo descargado |
-|---|---|
-| `GET /pipeline/{id}/kb/kbase.pl` | Base de conocimiento Prolog |
-| `GET /pipeline/{id}/kb/synonyms.pl` | Sinónimos |
-| `GET /pipeline/{id}/kb/aligned.pl` | Alineaciones |
-| `GET /pipeline/{id}/kb/biotypes.pl` | Identidades biológicas |
-
----
-
-## Flujo 3: Re-carga del Archivo Editado por el Usuario
-
-El usuario edita el `kbase.pl` localmente y lo re-carga para usarlo en procesos posteriores.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant USER as Usuario (UI)
-    participant BKB as build-knowledge-base
-    participant STORE as KbStorageAdapter
-    participant MINIO as MinIO
-
-    USER->>USER: Descarga kbase.pl (Flujo 2)
-    USER->>USER: Edita el archivo localmente\n(agrega/elimina eventos, corrige nombres)
-    USER->>BKB: PUT /pipeline/{pipelineId}/kb/kbase.pl\nContent-Type: multipart/form-data\n[archivo editado]
-
-    BKB->>BKB: Valida que el filename\nes un archivo KB válido
-
-    alt Nombre de archivo válido
-        BKB->>STORE: upload(pipelineId, "kbase.pl", nuevo_contenido)
-        STORE->>MINIO: PUT pipelines/{pipelineId}/kbase.pl\n(reemplaza el anterior)
-        MINIO-->>STORE: OK
-        BKB-->>USER: HTTP 200\n{ status: "updated",\n  pipelineId: "abc123",\n  filename: "kbase.pl" }
-    else Nombre de archivo inválido
-        BKB-->>USER: HTTP 400\n{ detail: "Invalid KB filename" }
+    PI->>MONGO: Lee pubmed_results y pubtator_results por pipelineId
+    loop Por cada documento PubTator
+        PI->>CTRL: POST /generate-kb (PubTatorDocumentRequest)
+        CTRL->>CTRL: Valida DTO y convierte a PubTatorDocument
+        CTRL->>UC: execute(document)
+        UC->>UC: Valida pipeline_id y pmid no vacíos
+        UC->>NORM: normalize(document, abstract)
+        NORM-->>UC: NormalizedEntitiesResult
+        UC->>EVT: extract(document, abstract, normalized) + to_kb_events()
+        EVT-->>UC: tuple[KbEvent, ...]
+        UC->>SYN: aggregate(normalized, records)
+        SYN-->>UC: dict[str, tuple[str, ...]]
+        UC->>ALN: build()
+        ALN-->>UC: AlignmentResult
+        UC-->>CTRL: KnowledgeBaseResult
+        CTRL-->>PI: HTTP 200 (GenerateKbResponseDto JSON)
+        PI->>MONGO: Persiste KB consolidado del pipeline
     end
 ```
 
 ---
 
-## Endpoints Resumen
+## Endpoints Activos
 
-| Método | Ruta | Descripción | Quién lo usa |
+| Método | Ruta | Descripción | Consumidor |
 |---|---|---|---|
-| `POST` | `/generate-kb` | Genera/acumula KB para un documento | `pubmed-integration` |
-| `GET` | `/pipeline/{id}/kb/{filename}` | Descarga un archivo KB | UI / Usuario |
-| `PUT` | `/pipeline/{id}/kb/{filename}` | Re-carga un archivo KB editado | UI / Usuario |
-| `GET` | `/hello` | Health check / demo | Monitoreo |
+| `GET` | `/hello` | Verificación de estado del servicio (`status: "active"`) | Monitoreo / Gateway |
+| `POST` | `/generate-kb` | Genera la Base de Conocimiento JSON para un documento PubTator | `pubmed-integration` |
 
 ---
 
 ## Reglas de Negocio
 
-1. **`pipelineId` es opcional en `/generate-kb`** — si no se envía, el comportamiento es el actual (genera en disco local). Esto garantiza compatibilidad con cualquier cliente que aún no lo incluya.
-
-2. **El merge es acumulativo e idempotente por evento** — si el mismo evento `event('GEN1', positive_correlation, 'GEN2')` aparece en múltiples documentos del mismo pipeline, se guarda una sola vez. Las oraciones que lo evidencian se acumulan.
-
-3. **El re-carga (PUT) reemplaza completamente** — no hay merge con la re-carga manual. El archivo que suba el usuario es la nueva fuente de verdad para ese `pipelineId`.
-
-4. **Los archivos en MinIO son la fuente de verdad** — no se guardan metadatos adicionales en MongoDB sobre los archivos KB. La existencia del archivo en MinIO determina si el pipeline fue procesado.
+1. **`pipelineId` y `pmid` obligatorios**: Si alguno llega vacío o solo con espacios, `GenerateKbUseCaseImpl` lanza `InvalidDocumentError` (mapeado a `HTTP 400`).
+2. **Normalización y escape**: Los nombres estándar y menciones escapan comillas simples (`'` → `\'`) y se normalizan a mayúsculas.
+3. **Mapeo de biotipos**: `gene → protein`, `chemical → ligand`, `disease → disease`, `variant → variant`, `species → species`, `cellline → cellline`.
+4. **Relaciones simétricas**: `positive_correlation` y `negative_correlation` generan el evento directo y su inverso `(second, relation, first)`. Las relaciones direccionales generan un único evento.
+5. **Selección de oraciones y respaldo**: Si ninguna oración contiene simultáneamente sujeto y objeto, se utiliza el `abstract` completo (`title + "\n" + text`) como respaldo.
+6. **Sinónimos**: Solo se incluyen en `synonyms` las entidades que participan en al menos un evento extraído.
 
 ---
 
 ## Estructura de Directorios del Proyecto
 
-```
+```text
 build-knowledge-base/
 ├── documentation/
-│   ├── architecture.md       ← Arquitectura del sistema
-│   └── flow.md               ← Este documento
+│   ├── architecture.md               # Arquitectura hexagonal del servicio
+│   └── flow.md                       # Flujo stateless y reglas de negocio
+├── .agents/
+│   └── use_cases/
+│       └── GENERATE_KB.md            # Especificación viva del caso de uso principal
 ├── src/
-│   ├── model/
-│   │   ├── pubtator.py       ← PubTatorDocument (+ pipelineId)
-│   │   └── hello.py
+│   ├── domain/
+│   │   ├── exceptions/
+│   │   ├── models/
+│   │   └── ports/
 │   ├── application/
-│   │   ├── generate_kb_use_case.py
-│   │   ├── download_kb_use_case.py
-│   │   └── upload_kb_use_case.py
+│   │   ├── services/knowledge_base/
+│   │   └── use_cases/
 │   └── infrastructure/
-│       ├── api/
-│       │   └── routes.py
-│       ├── generator/
-│       │   └── pubtator_kb_adapter.py
-│       └── storage/
-│           ├── minio_client.py
-│           └── kb_storage_adapter.py
-├── resources/
-│   └── output/               ← Salida temporal (sin pipelineId)
-├── jenkins/
-│   └── Jenkinsfile
+│       ├── adapters/nlp/
+│       ├── config/
+│       │   └── interceptors/
+│       ├── container.py
+│       ├── delivery/rest/
+│       │   ├── controllers/
+│       │   └── dtos/
+│       └── repositories/
+├── tests/
+│   ├── unit/
+│   └── integration/
+├── jenkins/Jenkinsfile               # Pipeline: Build -> Test -> Deploy
 ├── Dockerfile
 ├── main.py
-└── requirements.txt
+├── pyproject.toml
+├── requirements.txt
+└── requirements-dev.txt
 ```
