@@ -19,6 +19,19 @@ pipeline {
             }
         }
 
+        stage('Test') {
+            steps {
+                script {
+                    def imageName = "${CONTAINER_NAME}:latest"
+                    echo "--- Running Automated Test Suite (Quality Gate) ---"
+                    sh """
+                    docker run --rm ${imageName} sh -c "pip install --no-cache-dir -r requirements-dev.txt && PYTHONPATH=. pytest tests/ -v"
+                    """
+                    echo "--- All tests passed! ---"
+                }
+            }
+        }
+
         stage('Deploy Application') {
             steps {
                 script {
