@@ -20,7 +20,15 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import io
 
-from src.application.get_hello_message import GetHelloMessageUseCase
+from src.application.services.knowledge_base import (
+    AlignmentReportService,
+    EntityNormalizationService,
+    EventExtractionService,
+    SynonymAggregationService,
+)
+from src.application.use_cases import GenerateKbUseCase, GetHelloUseCase
+from src.application.use_cases.impl import GenerateKbUseCaseImpl, GetHelloUseCaseImpl
+from src.infrastructure.adapters.nlp import NltkSentenceTokenizerAdapter
 from src.infrastructure.repositories.mock_hello_repository import MockHelloRepository
 
 from src.domain.models.pubtator import (
@@ -29,10 +37,8 @@ from src.domain.models.pubtator import (
     PubTatorEvent,
     PubTatorObject,
 )
-from src.application.generate_kb_use_case import GenerateKbUseCase
 from src.application.download_kb_use_case import DownloadKbUseCase
 from src.application.upload_kb_use_case import UploadKbUseCase
-from src.infrastructure.generator.pubtator_kb_adapter import PubTatorKbAdapter
 from src.infrastructure.storage.kb_storage_adapter import KbStorageAdapter
 
 logger = logging.getLogger("build-knowledge-base.routes")
@@ -159,16 +165,21 @@ class UploadKbResponse(BaseModel):
 # Dependency providers
 # ---------------------------------------------------------------------------
 
-def get_hello_use_case() -> GetHelloMessageUseCase:
+def get_hello_use_case() -> GetHelloUseCase:
     repository = MockHelloRepository()
-    return GetHelloMessageUseCase(repository)
+    return GetHelloUseCaseImpl(repository)
 
 def get_storage_adapter() -> KbStorageAdapter:
     return KbStorageAdapter()
 
 def get_generate_kb_use_case() -> GenerateKbUseCase:
-    adapter = PubTatorKbAdapter(output_dir="resources/output", working_dir=".")
-    return GenerateKbUseCase(adapter)
+    tokenizer = NltkSentenceTokenizerAdapter()
+    return GenerateKbUseCaseImpl(
+        entity_normalization_service=EntityNormalizationService(),
+        event_extraction_service=EventExtractionService(tokenizer),
+        synonym_aggregation_service=SynonymAggregationService(),
+        alignment_report_service=AlignmentReportService(),
+    )
 
 def get_download_kb_use_case(
     storage: KbStorageAdapter = Depends(get_storage_adapter)
@@ -186,7 +197,7 @@ def get_upload_kb_use_case(
 # ---------------------------------------------------------------------------
 
 @router.get("/hello", response_model=HelloResponse)
-def read_hello(use_case: GetHelloMessageUseCase = Depends(get_hello_use_case)):
+def read_hello(use_case: GetHelloUseCase = Depends(get_hello_use_case)):
     logger.info("Endpoint /hello fue consultado exitosamente a través de la arquitectura limpia")
     hello_msg = use_case.execute()
     return HelloResponse(
@@ -220,12 +231,31 @@ def generate_kb(
     )
     result = use_case.execute(domain_document)
     return GenerateKbResponse(
-        pipelineId=result["pipelineId"],
-        pmid=result["pmid"],
-        events=[KbEventResponse(**e) for e in result["events"]],
-        synonyms=result["synonyms"],
-        aligned=AlignedResponse(**result["aligned"]),
-        biotypes=result["biotypes"],
+        pipelineId=result.pipeline_id,
+        pmid=result.pmid,
+        events=[
+            KbEventResponse(
+                event=KbRelation(
+                    first=ev.event.first,
+                    relation=ev.event.relation,
+                    second=ev.event.second,
+                ),
+                pubmedIds=list(ev.pubmed_ids),
+            )
+            for ev in result.events
+        ],
+        synonyms={k: list(v) for k, v in result.synonyms.items()},
+        aligned=AlignedResponse(
+            aligned=list(result.aligned.aligned.items),
+            no_aligned=list(result.aligned.no_aligned.items),
+            aligned_as=[list(pair) for pair in result.aligned.aligned_as],
+            aligned_objs={"items": [], "count": 0},
+            no_aligned_objs={"items": [], "count": 0},
+        ),
+        biotypes={
+            k: v.value if hasattr(v, "value") else str(v)
+            for k, v in result.biotypes.items()
+        },
     )
 
 

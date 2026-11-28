@@ -13,12 +13,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from src.domain.models.hello import HelloMessage
-from src.domain.ports.hello_repository_port import HelloRepositoryPort
+from src.application.use_cases.impl.generate_kb_use_case_impl import (
+    GenerateKbUseCaseImpl,
+)
+from src.application.use_cases.impl.get_hello_use_case_impl import GetHelloUseCaseImpl
 
-class GetHelloMessageUseCase:
-    def __init__(self, hello_repository: HelloRepositoryPort):
-        self.hello_repository = hello_repository
-
-    def execute(self) -> HelloMessage:
-        return self.hello_repository.get_hello_message()
+__all__ = [
+    "GenerateKbUseCaseImpl",
+    "GetHelloUseCaseImpl",
+]
