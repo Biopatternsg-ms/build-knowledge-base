@@ -15,20 +15,17 @@
 #
 from functools import lru_cache
 
-from src.application.download_kb_use_case import DownloadKbUseCase
 from src.application.services.knowledge_base import (
     AlignmentReportService,
     EntityNormalizationService,
     EventExtractionService,
     SynonymAggregationService,
 )
-from src.application.upload_kb_use_case import UploadKbUseCase
 from src.application.use_cases import GenerateKbUseCase, GetHelloUseCase
 from src.application.use_cases.impl import GenerateKbUseCaseImpl, GetHelloUseCaseImpl
 from src.infrastructure.adapters.nlp import NltkSentenceTokenizerAdapter
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.repositories.mock_hello_repository import MockHelloRepository
-from src.infrastructure.storage.kb_storage_adapter import KbStorageAdapter
 
 
 @lru_cache(maxsize=1)
@@ -49,12 +46,6 @@ def get_hello_repository() -> MockHelloRepository:
     return MockHelloRepository()
 
 
-@lru_cache(maxsize=1)
-def get_storage_adapter() -> KbStorageAdapter:
-    """2. Driven Adapter: almacenamiento MinIO (rutas deprecadas)."""
-    return KbStorageAdapter()
-
-
 def get_generate_kb_use_case() -> GenerateKbUseCase:
     """3-4. Context Services -> Use Case: generación de base de conocimiento."""
     tokenizer = get_sentence_tokenizer_adapter()
@@ -69,13 +60,3 @@ def get_generate_kb_use_case() -> GenerateKbUseCase:
 def get_hello_use_case() -> GetHelloUseCase:
     """4. Use Case: consulta de estado del servicio."""
     return GetHelloUseCaseImpl(get_hello_repository())
-
-
-def get_download_kb_use_case() -> DownloadKbUseCase:
-    """4. Use Case [DEPRECATED]: descarga de KB desde almacenamiento."""
-    return DownloadKbUseCase(get_storage_adapter())
-
-
-def get_upload_kb_use_case() -> UploadKbUseCase:
-    """4. Use Case [DEPRECATED]: carga de KB hacia almacenamiento."""
-    return UploadKbUseCase(get_storage_adapter())

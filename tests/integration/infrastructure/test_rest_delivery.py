@@ -20,7 +20,6 @@ HAS_WEB_DEPS = (
     importlib.util.find_spec("fastapi") is not None
     and importlib.util.find_spec("pydantic_settings") is not None
     and importlib.util.find_spec("nltk") is not None
-    and importlib.util.find_spec("minio") is not None
 )
 
 

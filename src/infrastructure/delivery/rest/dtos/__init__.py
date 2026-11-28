@@ -23,7 +23,6 @@ from src.infrastructure.delivery.rest.dtos.kb_dtos import (
     PubTatorDocumentRequest,
     PubTatorEventDto,
     PubTatorObjectDto,
-    UploadKbResponseDto,
 )
 
 __all__ = [
@@ -36,5 +35,4 @@ __all__ = [
     "PubTatorDocumentRequest",
     "PubTatorEventDto",
     "PubTatorObjectDto",
-    "UploadKbResponseDto",
 ]
