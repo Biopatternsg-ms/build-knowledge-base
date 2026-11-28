@@ -32,6 +32,8 @@ class TestRestDelivery(unittest.TestCase):
 
         from main import app
         from src.domain.exceptions import InvalidDocumentError
+        from src.domain.models.knowledge_base import KnowledgeBaseResult
+        from src.domain.models.pubtator import PubTatorDocument
         from src.infrastructure.container import get_generate_kb_use_case
 
         client = TestClient(app)
@@ -41,7 +43,7 @@ class TestRestDelivery(unittest.TestCase):
         self.assertEqual(hello_resp.json()["status"], "active")
 
         class _FailingUseCase:
-            def execute(self, document):
+            def execute(self, document: PubTatorDocument) -> KnowledgeBaseResult:
                 raise InvalidDocumentError("pipeline_id inválido")
 
         app.dependency_overrides[get_generate_kb_use_case] = lambda: _FailingUseCase()
