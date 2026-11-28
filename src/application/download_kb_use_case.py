@@ -24,5 +24,9 @@ class DownloadKbUseCase:
         self.storage = storage
 
     def execute(self, pipeline_id: str, filename: str) -> bytes | None:
-        logger.info(f"Descargando archivo '{filename}' para pipeline={pipeline_id}")
+        logger.info(
+            "Descargando archivo '%s' para pipeline=%s",
+            filename.replace("\r", "").replace("\n", ""),
+            pipeline_id.replace("\r", "").replace("\n", ""),
+        )
         return self.storage.download(pipeline_id, filename)

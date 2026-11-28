@@ -41,6 +41,13 @@ VALID_KB_FILES = frozenset(
 )
 
 
+def _sanitize_for_log(value: str | None) -> str:
+    """Elimina saltos de línea para prevenir Log Injection (CWE-117)."""
+    if value is None:
+        return ""
+    return value.replace("\r", "").replace("\n", "")
+
+
 @router.post("/generate-kb", response_model=GenerateKbResponseDto)
 def generate_kb(
     document: PubTatorDocumentRequest,
@@ -50,8 +57,8 @@ def generate_kb(
     domain_document = document.to_domain()
     logger.info(
         "POST /generate-kb — pmid=%s, pipelineId=%s",
-        domain_document.pmid,
-        domain_document.pipeline_id,
+        _sanitize_for_log(domain_document.pmid),
+        _sanitize_for_log(domain_document.pipeline_id),
     )
     result = use_case.execute(domain_document)
     return GenerateKbResponseDto.from_domain(result)
@@ -74,7 +81,11 @@ def download_kb_file(
     storage_filename = (
         f"biotypes/{filename}" if filename == "biotypes.pl" else filename
     )
-    logger.info("GET /pipeline/%s/kb/%s [DEPRECATED]", pipeline_id, filename)
+    logger.info(
+        "GET /pipeline/%s/kb/%s [DEPRECATED]",
+        _sanitize_for_log(pipeline_id),
+        _sanitize_for_log(filename),
+    )
     data = use_case.execute(pipeline_id, storage_filename)
 
     if data is None:
@@ -117,9 +128,9 @@ async def upload_kb_file(
     )
     logger.info(
         "PUT /pipeline/%s/kb/%s [DEPRECATED] — archivo: %s",
-        pipeline_id,
-        filename,
-        file.filename,
+        _sanitize_for_log(pipeline_id),
+        _sanitize_for_log(filename),
+        _sanitize_for_log(file.filename),
     )
     data = await file.read()
     result = use_case.execute(pipeline_id, storage_filename, data)

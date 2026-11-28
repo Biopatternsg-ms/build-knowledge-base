@@ -53,8 +53,8 @@ class GenerateKbUseCaseImpl(GenerateKbUseCase):
 
         logger.info(
             "Generando KB — pipeline=%s, pmid=%s",
-            document.pipeline_id,
-            document.pmid,
+            document.pipeline_id.replace("\r", "").replace("\n", ""),
+            document.pmid.replace("\r", "").replace("\n", ""),
         )
 
         abstract = f"{document.title}\n{document.text}"

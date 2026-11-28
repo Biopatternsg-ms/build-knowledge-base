@@ -26,6 +26,11 @@ logger = logging.getLogger(__name__)
 PUBLIC_PATHS: frozenset[str] = frozenset({"/hello", "/docs", "/openapi.json"})
 
 
+def _sanitize_for_log(value: object) -> str:
+    """Elimina saltos de línea para prevenir Log Injection (CWE-117)."""
+    return str(value).replace("\r", "").replace("\n", "")
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Registra el mapeo centralizado de excepciones de dominio a códigos HTTP."""
 
@@ -33,21 +38,33 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def invalid_document_handler(
         request: Request, exc: InvalidDocumentError
     ) -> JSONResponse:
-        logger.warning("Documento inválido en %s: %s", request.url.path, exc)
+        logger.warning(
+            "Documento inválido en %s: %s",
+            _sanitize_for_log(request.url.path),
+            _sanitize_for_log(exc),
+        )
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.exception_handler(TokenizationError)
     async def tokenization_error_handler(
         request: Request, exc: TokenizationError
     ) -> JSONResponse:
-        logger.error("Error de tokenización en %s: %s", request.url.path, exc)
+        logger.error(
+            "Error de tokenización en %s: %s",
+            _sanitize_for_log(request.url.path),
+            _sanitize_for_log(exc),
+        )
         return JSONResponse(status_code=500, content={"detail": str(exc)})
 
     @app.exception_handler(DomainError)
     async def domain_error_handler(
         request: Request, exc: DomainError
     ) -> JSONResponse:
-        logger.warning("Error de dominio en %s: %s", request.url.path, exc)
+        logger.warning(
+            "Error de dominio en %s: %s",
+            _sanitize_for_log(request.url.path),
+            _sanitize_for_log(exc),
+        )
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 

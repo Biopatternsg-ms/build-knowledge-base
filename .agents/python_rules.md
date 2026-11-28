@@ -69,6 +69,8 @@ This document defines the **mandatory Python language-level standards** for deve
 ## 6. Logging & Observability
 
 - **Use the Standard `logging` Module**: Define a module-level logger (`logger = logging.getLogger(__name__)`). Never use `print()` in production code.
+- **Lazy Formatting**: Pass variables as positional `%s`/`%d` arguments (`logger.info("Processed %s", item_id)`) rather than eagerly formatted f-strings.
+- **Prevent Log Injection (CWE-117)**: Never log raw user-controlled values (path/query parameters, headers, request body fields, uploaded filenames, or `request.url.path`) directly. Always strip CR/LF characters (`value.replace("\r", "").replace("\n", "")`, or via a dedicated `_sanitize_for_log(...)` helper) before passing external input to any `logger.*` call.
 - **Appropriate Log Levels**:
   - `DEBUG`: Detailed diagnostic data useful during development.
   - `INFO`: Key lifecycle events and high-level operation summaries.
