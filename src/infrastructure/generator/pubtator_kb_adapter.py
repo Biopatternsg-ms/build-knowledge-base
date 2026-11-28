@@ -19,7 +19,7 @@ import logging
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
 import nltk
-from src.model.pubtator import PubTatorDocument
+from src.domain.models.pubtator import PubTatorDocument
 
 logger = logging.getLogger("build-knowledge-base.pubtator_kb_adapter")
 
@@ -267,7 +267,7 @@ class PubTatorKbAdapter:
                 subj_name = accession_to_name.get(subj_accession, subj_accession.replace("'", "\\'").upper())
                 obj_name = accession_to_name.get(obj_accession, obj_accession.replace("'", "\\'").upper())
 
-                relation = ev.relationType.lower()
+                relation = ev.relation_type.lower()
                 event_data = {
                     'subject': subj_name,
                     'relation': relation,
@@ -362,7 +362,7 @@ class PubTatorKbAdapter:
         for ev in document.events:
             subj_name = accession_to_name.get(ev.role1, ev.role1.replace("'", "\\'").upper())
             obj_name  = accession_to_name.get(ev.role2, ev.role2.replace("'", "\\'").upper())
-            relation  = ev.relationType.lower()
+            relation  = ev.relation_type.lower()
 
             event_data = {'subject': subj_name, 'relation': relation, 'object': obj_name}
             event_tag  = f"{subj_name},{relation},{obj_name}"

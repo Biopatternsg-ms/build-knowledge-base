@@ -13,32 +13,47 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from pydantic import BaseModel
-from typing import List
+from dataclasses import dataclass
 
-class Location(BaseModel):
+
+@dataclass(frozen=True)
+class Location:
+    """Posición y longitud de una anotación dentro de un texto científico."""
+
     length: int
     offset: int
 
-class PubTatorObject(BaseModel):
+
+@dataclass(frozen=True)
+class PubTatorObject:
+    """Entidad biomédica anotada dentro de un documento PubTator."""
+
     accession: str
     biotype: str
     identifier: str
-    locations: List[Location]
+    locations: tuple[Location, ...]
     name: str
-    normalizedId: str
+    normalized_id: str
     text: str
     type: str
 
-class PubTatorEvent(BaseModel):
-    relationType: str
+
+@dataclass(frozen=True)
+class PubTatorEvent:
+    """Relación anotada entre dos entidades participantes."""
+
+    relation_type: str
     role1: str
     role2: str
 
-class PubTatorDocument(BaseModel):
-    pipelineId: str  # Identificador del pipeline al que pertenece el documento (obligatorio)
+
+@dataclass(frozen=True)
+class PubTatorDocument:
+    """Documento científico PubTator asociado a un pipeline y un PMID."""
+
+    pipeline_id: str
     pmid: str
     title: str
     text: str
-    objects: List[PubTatorObject]
-    events: List[PubTatorEvent]
+    objects: tuple[PubTatorObject, ...]
+    events: tuple[PubTatorEvent, ...]

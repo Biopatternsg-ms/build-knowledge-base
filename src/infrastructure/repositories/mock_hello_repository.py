@@ -13,10 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from src.model.hello import HelloMessage
-from src.model.hello_repository import HelloRepositoryInterface
+from src.domain.models.hello import HelloMessage
+from src.domain.ports.hello_repository_port import HelloRepositoryPort
 
-class MockHelloRepository(HelloRepositoryInterface):
+class MockHelloRepository(HelloRepositoryPort):
     def get_hello_message(self) -> HelloMessage:
         return HelloMessage(
             message="hello",
