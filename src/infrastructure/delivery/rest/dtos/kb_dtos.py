@@ -163,12 +163,3 @@ class GenerateKbResponseDto(BaseModel):
                 for k, v in result.biotypes.items()
             },
         )
-
-
-class UploadKbResponseDto(BaseModel):
-    """DTO de respuesta para endpoint deprecado de carga KB."""
-
-    status: str
-    pipelineId: str
-    filename: str
-    sizeBytes: int

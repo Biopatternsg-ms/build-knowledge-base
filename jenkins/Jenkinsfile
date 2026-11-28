@@ -35,8 +35,6 @@ pipeline {
                         -p ${PORT}:8000 \\
                         --network ${NETWORK} \\
                         --restart always \\
-                        -e MINIO_ENDPOINT=minio-filesystem:9000 \\
-                        -e MINIO_BUCKET=biopatternsg-kb \\
                         ${imageName}
                     """
                     echo "--- Deployment completed! ---"
