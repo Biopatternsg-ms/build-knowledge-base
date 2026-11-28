@@ -13,39 +13,51 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-import os
-import shutil
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 import logging
-from pathlib import Path
-from typing import List, Optional
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+
+from fastapi import FastAPI
 import nltk
 
-# Asegurar que el tokenizador punkt y punkt_tab estén descargados en el entorno (Docker/Server)
-try:
-    nltk.download('punkt', quiet=True)
-    nltk.download('punkt_tab', quiet=True)
-except Exception as e:
-    print(f"Advertencia al descargar recursos de NLTK: {e}")
-
-from src.infrastructure.api.routes import router as api_router
-
-# Configuración básica del sistema de logs de Python
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+from src.infrastructure.config.interceptors import (
+    register_correlation_middleware,
+    register_exception_handlers,
 )
-logger = logging.getLogger("build-knowledge-base")
+from src.infrastructure.container import get_settings
+from src.infrastructure.delivery.rest.controllers import health_router, kb_router
+
+settings = get_settings()
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Ciclo de vida controlado de arranque y apagado del microservicio."""
+    if settings.nltk_auto_download:
+        try:
+            nltk.download("punkt", quiet=True)
+            nltk.download("punkt_tab", quiet=True)
+        except Exception as exc:
+            logger.warning("Advertencia al descargar recursos de NLTK: %s", exc)
+    logger.info("Iniciando %s v%s", settings.app_name, settings.app_version)
+    yield
+    logger.info("Deteniendo %s", settings.app_name)
+
 
 app = FastAPI(
-    title="Build Knowledge Base Service",
+    title=settings.app_name,
     description="Servicio para construir bases de conocimiento y procesar pathways",
-    version="1.0.0"
+    version=settings.app_version,
+    lifespan=lifespan,
 )
 
-app.include_router(api_router)
-
-class PathwaysRequest(BaseModel):
-    root_path: Optional[str] = None
-    pathways: Optional[List[str]] = None
+register_exception_handlers(app)
+register_correlation_middleware(app)
+app.include_router(health_router)
+app.include_router(kb_router)
