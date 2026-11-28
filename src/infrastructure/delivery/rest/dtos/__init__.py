@@ -15,6 +15,7 @@
 #
 from src.infrastructure.delivery.rest.dtos.health_dtos import HelloResponseDto
 from src.infrastructure.delivery.rest.dtos.kb_dtos import (
+    AlignedCollectionDto,
     AlignedResponseDto,
     GenerateKbResponseDto,
     KbEventResponseDto,
@@ -26,6 +27,7 @@ from src.infrastructure.delivery.rest.dtos.kb_dtos import (
 )
 
 __all__ = [
+    "AlignedCollectionDto",
     "AlignedResponseDto",
     "GenerateKbResponseDto",
     "HelloResponseDto",

@@ -13,10 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+from collections.abc import Awaitable, Callable
 import logging
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from src.domain.exceptions import DomainError, InvalidDocumentError, TokenizationError
@@ -72,7 +73,10 @@ def register_correlation_middleware(app: FastAPI) -> None:
     """Propaga o asigna x-correlation-id sin bloquear rutas públicas ni servicio-a-servicio."""
 
     @app.middleware("http")
-    async def correlation_middleware(request: Request, call_next):
+    async def correlation_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         correlation_id = request.headers.get("x-correlation-id") or str(uuid.uuid4())
         response = await call_next(request)
         if request.url.path not in PUBLIC_PATHS and request.method != "OPTIONS":

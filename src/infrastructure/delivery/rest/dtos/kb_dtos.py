@@ -13,8 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from typing import Any
-
 from pydantic import BaseModel
 
 from src.domain.models.knowledge_base import KnowledgeBaseResult
@@ -113,14 +111,21 @@ class KbEventResponseDto(BaseModel):
     pubmedIds: list[str]
 
 
+class AlignedCollectionDto(BaseModel):
+    """Colección tipada de objetos alineados o no alineados."""
+
+    items: list[str]
+    count: int
+
+
 class AlignedResponseDto(BaseModel):
     """Estructura equivalente al contenido de aligned.pl."""
 
     aligned: list[str]
     no_aligned: list[str]
     aligned_as: list[list[str]]
-    aligned_objs: dict[str, Any]
-    no_aligned_objs: dict[str, Any]
+    aligned_objs: AlignedCollectionDto
+    no_aligned_objs: AlignedCollectionDto
 
 
 class GenerateKbResponseDto(BaseModel):
@@ -155,8 +160,8 @@ class GenerateKbResponseDto(BaseModel):
                 aligned=list(result.aligned.aligned.items),
                 no_aligned=list(result.aligned.no_aligned.items),
                 aligned_as=[list(pair) for pair in result.aligned.aligned_as],
-                aligned_objs={"items": [], "count": 0},
-                no_aligned_objs={"items": [], "count": 0},
+                aligned_objs=AlignedCollectionDto(items=[], count=0),
+                no_aligned_objs=AlignedCollectionDto(items=[], count=0),
             ),
             biotypes={
                 k: v.value if hasattr(v, "value") else str(v)
