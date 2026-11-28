@@ -13,11 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from abc import ABC, abstractmethod
-from src.model.hello import HelloMessage
 
-class HelloRepositoryInterface(ABC):
-    @abstractmethod
-    def get_hello_message(self) -> HelloMessage:
-        """Obtiene el objeto HelloMessage de prueba."""
-        pass
+
+class DomainError(Exception):
+    """Excepción base para todos los errores de negocio del dominio."""
+
+
+class InvalidDocumentError(DomainError):
+    """Se lanza cuando un documento de entrada carece de datos obligatorios o es inválido."""
+
+
+class TokenizationError(DomainError):
+    """Se lanza cuando falla la segmentación de texto en oraciones."""

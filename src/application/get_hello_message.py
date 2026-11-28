@@ -13,11 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from src.model.hello import HelloMessage
-from src.model.hello_repository import HelloRepositoryInterface
+from src.domain.models.hello import HelloMessage
+from src.domain.ports.hello_repository_port import HelloRepositoryPort
 
 class GetHelloMessageUseCase:
-    def __init__(self, hello_repository: HelloRepositoryInterface):
+    def __init__(self, hello_repository: HelloRepositoryPort):
         self.hello_repository = hello_repository
 
     def execute(self) -> HelloMessage:

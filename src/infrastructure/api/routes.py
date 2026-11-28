@@ -23,7 +23,12 @@ import io
 from src.application.get_hello_message import GetHelloMessageUseCase
 from src.infrastructure.repositories.mock_hello_repository import MockHelloRepository
 
-from src.model.pubtator import PubTatorDocument
+from src.domain.models.pubtator import (
+    Location,
+    PubTatorDocument,
+    PubTatorEvent,
+    PubTatorObject,
+)
 from src.application.generate_kb_use_case import GenerateKbUseCase
 from src.application.download_kb_use_case import DownloadKbUseCase
 from src.application.upload_kb_use_case import UploadKbUseCase
@@ -38,8 +43,71 @@ VALID_KB_FILES = {"kBase.pl", "kBaseDoc.txt", "synonyms.pl", "aligned.pl", "biot
 
 
 # ---------------------------------------------------------------------------
-# Schemas de respuesta
+# Schemas de petición y respuesta
 # ---------------------------------------------------------------------------
+
+class LocationRequest(BaseModel):
+    length: int
+    offset: int
+
+    def to_domain(self) -> Location:
+        return Location(length=self.length, offset=self.offset)
+
+
+class PubTatorObjectRequest(BaseModel):
+    accession: str
+    biotype: str
+    identifier: str
+    locations: List[LocationRequest]
+    name: str
+    normalizedId: str
+    text: str
+    type: str
+
+    def to_domain(self) -> PubTatorObject:
+        return PubTatorObject(
+            accession=self.accession,
+            biotype=self.biotype,
+            identifier=self.identifier,
+            locations=tuple(loc.to_domain() for loc in self.locations),
+            name=self.name,
+            normalized_id=self.normalizedId,
+            text=self.text,
+            type=self.type,
+        )
+
+
+class PubTatorEventRequest(BaseModel):
+    relationType: str
+    role1: str
+    role2: str
+
+    def to_domain(self) -> PubTatorEvent:
+        return PubTatorEvent(
+            relation_type=self.relationType,
+            role1=self.role1,
+            role2=self.role2,
+        )
+
+
+class PubTatorDocumentRequest(BaseModel):
+    pipelineId: str
+    pmid: str
+    title: str
+    text: str
+    objects: List[PubTatorObjectRequest]
+    events: List[PubTatorEventRequest]
+
+    def to_domain(self) -> PubTatorDocument:
+        return PubTatorDocument(
+            pipeline_id=self.pipelineId,
+            pmid=self.pmid,
+            title=self.title,
+            text=self.text,
+            objects=tuple(obj.to_domain() for obj in self.objects),
+            events=tuple(ev.to_domain() for ev in self.events),
+        )
+
 
 class HelloResponse(BaseModel):
     message: str
@@ -130,7 +198,7 @@ def read_hello(use_case: GetHelloMessageUseCase = Depends(get_hello_use_case)):
 
 @router.post("/generate-kb", response_model=GenerateKbResponse)
 def generate_kb(
-    document: PubTatorDocument,
+    document: PubTatorDocumentRequest,
     use_case: GenerateKbUseCase = Depends(get_generate_kb_use_case)
 ):
     """
@@ -146,8 +214,11 @@ def generate_kb(
     - **aligned**: estructura de alineación de objetos del usuario.
     - **biotypes**: tipo biológico de cada objeto (protein, ligand, disease, ...).
     """
-    logger.info(f"POST /generate-kb — pmid={document.pmid}, pipelineId={document.pipelineId}")
-    result = use_case.execute(document)
+    domain_document = document.to_domain()
+    logger.info(
+        f"POST /generate-kb — pmid={domain_document.pmid}, pipelineId={domain_document.pipeline_id}"
+    )
+    result = use_case.execute(domain_document)
     return GenerateKbResponse(
         pipelineId=result["pipelineId"],
         pmid=result["pmid"],

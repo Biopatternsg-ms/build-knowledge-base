@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 import logging
-from src.model.pubtator import PubTatorDocument
+from src.domain.models.pubtator import PubTatorDocument
 from src.infrastructure.generator.pubtator_kb_adapter import PubTatorKbAdapter
 
 logger = logging.getLogger("build-knowledge-base.generate_kb_use_case")
@@ -41,7 +41,7 @@ class GenerateKbUseCase:
               - aligned:    dict (estructura equivalente a aligned.pl)
               - biotypes:   dict[str, str]
         """
-        pipeline_id = document.pipelineId
+        pipeline_id = document.pipeline_id
         logger.info(f"Generando KB — pipeline={pipeline_id}, pmid={document.pmid}")
 
         kb_data = self.adapter.generate_kb_as_json(document)

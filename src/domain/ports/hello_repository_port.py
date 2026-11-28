@@ -13,10 +13,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from dataclasses import dataclass
+from abc import ABC, abstractmethod
 
-@dataclass
-class HelloMessage:
-    message: str
-    version: str
-    status: str
+from src.domain.models.hello import HelloMessage
+
+
+class HelloRepositoryPort(ABC):
+    """Contrato abstracto para obtener el mensaje de estado del servicio."""
+
+    @abstractmethod
+    def get_hello_message(self) -> HelloMessage:
+        """Obtiene el objeto HelloMessage de estado."""
