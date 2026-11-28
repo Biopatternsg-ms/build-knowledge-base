@@ -20,8 +20,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Descargar corpus 'punkt' requerido por NLTK
-RUN python -m nltk.downloader punkt
+# Descargar corpus 'punkt' y 'punkt_tab' requeridos por NLTK
+RUN python -m nltk.downloader punkt punkt_tab
 
 COPY . .
 

@@ -1,13 +1,10 @@
 <!--
 Sync Impact Report
-- Version change: template (unversioned) → 1.0.0 (Initial Ratification)
-- Modified principles: Replaced template placeholders with 6 concrete Core Principles derived from .agents/architecture_rules.md, .agents/python_rules.md, and .agents/ARCHITECTURE.md
-- Added sections:
-  - Core Principles (I–VI)
-  - Technical Constraints & Security Standards
-  - Development Workflow & Living Documentation
-  - Governance
-- Removed sections: None (all template sections populated)
+- Version change: 1.0.0 → 1.1.0 (MINOR: expanded security/observability guidance in Principle V)
+- Modified principles:
+  - V. Explicit Error Handling, Observability & Safe I/O (added mandatory Log Injection CWE-117 sanitization and lazy %s log formatting rules)
+- Added sections: None
+- Removed sections: None
 - Follow-up TODOs: None
 -->
 
@@ -103,8 +100,12 @@ Runtime reliability, debuggability, and resource safety MUST be built into every
   Exceptions translated across boundaries MUST preserve the original cause via
   `raise DomainError(...) from exc`.
 - Production code MUST use Python's standard `logging` module with module-level loggers
-  (`logging.getLogger(__name__)`) and MUST NOT use `print()`. Secrets, credentials, API keys,
-  and raw tokens MUST NEVER be logged.
+  (`logging.getLogger(__name__)`), lazy `%s`/`%d` formatting, and MUST NOT use `print()`.
+  Secrets, credentials, API keys, and raw tokens MUST NEVER be logged.
+- **Log Injection Prevention (CWE-117)**: User-controlled or external inputs (path/query
+  parameters, headers, request payload fields, uploaded filenames, or request paths) MUST be
+  sanitized by stripping CR/LF characters (`.replace("\r", "").replace("\n", "")`) before being
+  passed to any `logger.*` call.
 - Files, connections, streams, and locks MUST be managed via context managers (`with` /
   `async with`).
 - Blocking I/O MUST NOT run inside `async def` handlers; either use async-native clients or
@@ -183,4 +184,4 @@ Every new or modified capability MUST follow this standard workflow:
   - `MINOR`: New principles/sections added or materially expanded governance guidance.
   - `PATCH`: Clarifications, wording improvements, or non-semantic refinements.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-28 | **Last Amended**: 2026-11-28
+**Version**: 1.1.0 | **Ratified**: 2026-11-28 | **Last Amended**: 2026-11-28

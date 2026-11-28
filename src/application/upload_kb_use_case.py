@@ -37,8 +37,10 @@ class UploadKbUseCase:
             Diccionario con el estado de la operación.
         """
         logger.info(
-            f"Re-cargando archivo '{filename}' para pipeline={pipeline_id} "
-            f"({len(data)} bytes)"
+            "Re-cargando archivo '%s' para pipeline=%s (%d bytes)",
+            filename.replace("\r", "").replace("\n", ""),
+            pipeline_id.replace("\r", "").replace("\n", ""),
+            len(data),
         )
         self.storage.upload(pipeline_id, filename, data)
         return {

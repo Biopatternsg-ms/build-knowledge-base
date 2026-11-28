@@ -13,8 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-from dataclasses import FrozenInstanceError
-import sys
+import ast
+from dataclasses import FrozenInstanceError, is_dataclass
+from pathlib import Path
 import unittest
 
 from src.domain.models.pubtator import (
@@ -106,8 +107,25 @@ class TestPubTatorModels(unittest.TestCase):
             doc.pmid = "000000"  # type: ignore[misc]
 
     def test_domain_pubtator_has_no_pydantic_dependency(self) -> None:
-        # Arrange & Act
-        imported_modules = set(sys.modules.keys())
+        # Arrange
+        forbidden = {"pydantic", "fastapi", "nltk", "minio"}
+        domain_root = Path(__file__).resolve().parents[3] / "src" / "domain"
 
-        # Assert
-        self.assertNotIn("pydantic", imported_modules)
+        # Act & Assert
+        self.assertTrue(is_dataclass(PubTatorDocument))
+        self.assertFalse(hasattr(PubTatorDocument, "model_fields"))
+
+        for py_file in domain_root.rglob("*.py"):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        root_pkg = alias.name.split(".")[0]
+                        self.assertNotIn(root_pkg, forbidden, f"{py_file} imports {alias.name}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    root_pkg = node.module.split(".")[0]
+                    self.assertNotIn(root_pkg, forbidden, f"{py_file} imports {node.module}")
+                    self.assertFalse(
+                        node.module.startswith(("src.application", "src.infrastructure")),
+                        f"{py_file} imports {node.module}",
+                    )
