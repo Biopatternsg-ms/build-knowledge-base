@@ -28,7 +28,7 @@ A **stateless** microservice within the **BioPatternsG** platform, built with **
 - **Entity & Biotype Normalization:** standardizes entity names and accession identifiers (`accession`), mapping PubTator biotypes to the internal taxonomy (`gene` → `protein`, `chemical` → `ligand`, `disease`, `variant`, `species`, `cellline`).
 - **Event Extraction & Textual Evidence:** tokenizes abstracts with NLTK (`punkt`/`punkt_tab`), matches justifying sentences for each relation (falling back to the full abstract when no single sentence contains both entities), and automatically emits inverse events for symmetric relations (`positive_correlation`, `negative_correlation`).
 - **Synonym Aggregation & Alignment:** consolidates unique synonyms for entities participating in events and generates the standard alignment structure (`aligned`) expected by downstream consumers.
-- **Pipeline Integration:** invoked concurrently by `pubmed-integration` via `POST /generate-kb`, which persists the resulting events and synonyms in MongoDB.
+- **Pipeline Integration:** invoked concurrently by `knowledge-base-service` via `POST /generate-kb`, which persists the resulting events and synonyms in MongoDB.
 
 ---
 
@@ -255,7 +255,7 @@ docker run --rm --entrypoint sh build-knowledge-base:test -c "pip install --no-c
 ## Documentation, Rules & References (`.agents/`, Architecture & Use Cases)
 
 ### Service Documentation (`documentation/`)
-- **[System Architecture](documentation/architecture.md):** component diagram, layers, and integration with `pubmed-integration` and MongoDB.
+- **[System Architecture](documentation/architecture.md):** component diagram, layers, and integration with `knowledge-base-service` and MongoDB.
 - **[Knowledge Base Generation Flow](documentation/flow.md):** step-by-step sequence of the stateless `POST /generate-kb` processing pipeline.
 
 ### Engineering & AI Agent Guides (`.agents/`)

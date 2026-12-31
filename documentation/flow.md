@@ -2,12 +2,12 @@
 
 ## Flujo Principal: Generación Stateless de Base de Conocimiento
 
-El servicio opera de forma **100% stateless**: recibe un documento PubTator por HTTP (`POST /generate-kb`), procesa entidades, eventos, sinónimos y alineaciones en memoria, y devuelve el resultado JSON estructurado a `pubmed-integration` para su consolidación y almacenamiento en **MongoDB**.
+El servicio opera de forma **100% stateless**: recibe un documento PubTator por HTTP (`POST /generate-kb`), procesa entidades, eventos, sinónimos y alineaciones en memoria, y devuelve el resultado JSON estructurado a `knowledge-base-service` para su consolidación y almacenamiento en **MongoDB**.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant PI as pubmed-integration
+    participant KBS as knowledge-base-service
     participant CTRL as kb_controller (POST /generate-kb)
     participant UC as GenerateKbUseCaseImpl
     participant NORM as EntityNormalizationService
@@ -16,9 +16,9 @@ sequenceDiagram
     participant ALN as AlignmentReportService
     participant MONGO as MongoDB
 
-    PI->>MONGO: Lee pubmed_results y pubtator_results por pipelineId
+    KBS->>MONGO: Lee pubmed_results y pubtator_results por pipelineId
     loop Por cada documento PubTator
-        PI->>CTRL: POST /generate-kb (PubTatorDocumentRequest)
+        KBS->>CTRL: POST /generate-kb (PubTatorDocumentRequest)
         CTRL->>CTRL: Valida DTO y convierte a PubTatorDocument
         CTRL->>UC: execute(document)
         UC->>UC: Valida pipeline_id y pmid no vacíos
@@ -31,8 +31,8 @@ sequenceDiagram
         UC->>ALN: build()
         ALN-->>UC: AlignmentResult
         UC-->>CTRL: KnowledgeBaseResult
-        CTRL-->>PI: HTTP 200 (GenerateKbResponseDto JSON)
-        PI->>MONGO: Persiste KB consolidado del pipeline
+        CTRL-->>KBS: HTTP 200 (GenerateKbResponseDto JSON)
+        KBS->>MONGO: Persiste KB consolidado del pipeline
     end
 ```
 
@@ -43,7 +43,7 @@ sequenceDiagram
 | Método | Ruta | Descripción | Consumidor |
 |---|---|---|---|
 | `GET` | `/hello` | Verificación de estado del servicio (`status: "active"`) | Monitoreo / Gateway |
-| `POST` | `/generate-kb` | Genera la Base de Conocimiento JSON para un documento PubTator | `pubmed-integration` |
+| `POST` | `/generate-kb` | Genera la Base de Conocimiento JSON para un documento PubTator | `knowledge-base-service` |
 
 ---
 
