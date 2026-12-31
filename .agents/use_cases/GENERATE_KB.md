@@ -8,7 +8,7 @@
 
 ## 1. Objetivo de Negocio
 
-Transformar un documento biomédico anotado en formato **PubTator** (`PubTatorDocument`) en una Base de Conocimiento estructurada e inmutable (`KnowledgeBaseResult`) lista para serializarse como JSON hacia `pubmed-integration`, operando de manera completamente *stateless*.
+Transformar un documento biomédico anotado en formato **PubTator** (`PubTatorDocument`) en una Base de Conocimiento estructurada e inmutable (`KnowledgeBaseResult`) lista para serializarse como JSON hacia `knowledge-base-service`, operando de manera completamente *stateless*.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ## Visión General
 
-`build-knowledge-base` es un microservicio **stateless** basado en **Arquitectura Hexagonal (Ports & Adapters)** y **DDD**. Transforma anotaciones biomédicas en formato **PubTator** en una Base de Conocimiento estructurada en JSON (`events`, `synonyms`, `aligned`, `biotypes`) para que el servicio consumidor (`pubmed-integration`) la consolide y persista en **MongoDB**.
+`build-knowledge-base` es un microservicio **stateless** basado en **Arquitectura Hexagonal (Ports & Adapters)** y **DDD**. Transforma anotaciones biomédicas en formato **PubTator** en una Base de Conocimiento estructurada en JSON (`events`, `synonyms`, `aligned`, `biotypes`) para que el servicio consumidor (`knowledge-base-service`) la consolide y persista en **MongoDB**.
 
 ---
 
@@ -10,8 +10,8 @@
 
 ```mermaid
 graph TB
-    subgraph PI["pubmed-integration (Java / Quarkus)"]
-        UC_PI["GenerateKbForPipelineUseCase"]
+    subgraph KBS["knowledge-base-service (Java / Quarkus)"]
+        UC_KBS["GenerateKbForPipelineUseCase"]
         MONGO_CLIENT["MongoDB Client"]
     end
 
@@ -46,7 +46,7 @@ graph TB
 
     MONGODB[("MongoDB\npubmed_results / pubtator_results / kb")]
 
-    UC_PI -->|"POST /generate-kb\n{pipelineId, pmid, ...}"| CTRL
+    UC_KBS -->|"POST /generate-kb\n{pipelineId, pmid, ...}"| CTRL
     MONGO_CLIENT <-->|"Lee PubTator / Persiste KB"| MONGODB
 
     CTRL --> UC_GEN
